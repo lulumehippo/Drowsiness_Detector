@@ -1,0 +1,54 @@
+# Drowsiness and Distraction Detector - Jetson Nano image
+#
+# Base: NVIDIA L4T PyTorch image. It already bundles a JetPack-matched
+# CUDA + cuDNN + TensorRT + PyTorch + torchvision built for the Jetson
+# Nano's Maxwell GPU. This is what solves the "1.4 FPS because torch
+# is CPU-only" problem in one line.
+#
+# Build:
+#   cd DATA_690_drowsiness_detector_luke_lu
+#   sudo docker build -f docker/Dockerfile.jetson -t ddd:jetson .
+#
+# Run:
+#   bash docker/run.sh                    # convenience wrapper
+#
+# To pick a different base for your JetPack version, override BASE_IMAGE:
+#   sudo docker build --build-arg BASE_IMAGE=nvcr.io/nvidia/l4t-pytorch:r35.2.1-pth2.0-py3 \
+#     -f docker/Dockerfile.jetson -t ddd:jetson .
+
+ARG BASE_IMAGE=nvcr.io/nvidia/l4t-pytorch:r32.7.1-pth1.10-py3
+FROM ${BASE_IMAGE}
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1
+
+# System libs MediaPipe / OpenCV need at runtime (X11 + GL + v4l).
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        libgl1 libglib2.0-0 libsm6 libxext6 libxrender1 \
+        libgstreamer1.0-0 libgstreamer-plugins-base1.0-0 \
+        v4l-utils \
+    && rm -rf /var/lib/apt/lists/*
+
+# Upgrade pip; install the application's pure-Python deps.
+# The base image already ships torch / torchvision / opencv built
+# against JetPack CUDA - DO NOT re-install them via pip.
+RUN python3 -m pip install --upgrade pip
+RUN python3 -m pip install \
+        "numpy>=1.24,<2.0" \
+        "ultralytics>=8.2.0" \
+        "scikit-learn>=1.3"
+
+# MediaPipe on aarch64 is fragile. Try the official wheel first; if
+# your JetPack/Python combo has no matching wheel, the run.sh script
+# prints a fallback (see docker/MEDIAPIPE_AARCH64.md).
+RUN python3 -m pip install "mediapipe>=0.10.9" \
+    || echo "[WARN] mediapipe wheel not found for this Python; install manually inside the container"
+
+WORKDIR /app
+COPY . /app
+
+# Default command: run the detector with the Jetson profile in headless
+# mode. Recordings land in /app/recordings which the launcher script
+# bind-mounts from the host.
+CMD ["python3", "scripts/run_detector.py", "--profile", "jetson", "--headless"]

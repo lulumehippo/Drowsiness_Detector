@@ -1,0 +1,19 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.env
+
+# Project artefacts
+recordings/*.mp4
+models/*.pt
+models/*.engine
+models/*.task
+runs/
+*.log
+
+# IDE
+.idea/
+.vscode/
+.DS_Store
